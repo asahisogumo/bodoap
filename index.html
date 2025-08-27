@@ -1,0 +1,1937 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Sticky Memo Calendar</title>
+    <meta name="description" content="A simple sticky note and calendar application that works offline.">
+    <meta name="theme-color" content="#f2f2f2">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka+One&display=swap" rel="stylesheet">
+    <!-- Dynamically generated manifest will be injected here -->
+
+    <style>
+        /* --- Reset & Base --- */
+        :root {
+            --bg-primary: #f2f2f2;
+            --bg-secondary: #ffffff;
+            --bg-header: #ffffff;
+            --text-primary: #333333;
+            --text-secondary: #777777;
+            --accent-primary: #007aff;
+            --accent-secondary: #ff9500;
+            --border-color: #e0e0e0;
+            --shadow-color: rgba(0, 0, 0, 0.1);
+            --note-yellow: #fff7d1;
+            --note-pink: #ffe2e2;
+            --note-blue: #d1eaff;
+            --note-green: #dfffe3;
+            --note-purple: #e9d1ff;
+            --note-gray: #e8e8e8;
+            --font-size: 16px;
+            --z-header: 1000;
+            --z-modal: 2000;
+            --z-note-dragging: 500;
+            --z-note-default: 1;
+            --holiday-color: #ff3b30;
+        }
+
+        .dark-theme {
+            --bg-primary: #1c1c1e;
+            --bg-secondary: #2c2c2e;
+            --bg-header: #2c2c2e;
+            --text-primary: #ffffff;
+            --text-secondary: #a0a0a0;
+            --accent-primary: #0a84ff;
+            --accent-secondary: #ff9f0a;
+            --border-color: #444444;
+            --shadow-color: rgba(0, 0, 0, 0.3);
+            --note-yellow: #5c542e;
+            --note-pink: #633f3f;
+            --note-blue: #324a63;
+            --note-green: #30593a;
+            --note-purple: #503d63;
+            --note-gray: #4a4a4a;
+            --holiday-color: #ff453a;
+        }
+
+        .contrast-theme {
+            --bg-primary: #ffffff;
+            --bg-secondary: #ffffff;
+            --bg-header: #ffffff;
+            --text-primary: #000000;
+            --text-secondary: #000000;
+            --accent-primary: #0000ff;
+            --accent-secondary: #ff0000;
+            --border-color: #000000;
+            --shadow-color: rgba(0, 0, 0, 0);
+            --note-yellow: #ffff00;
+            --note-pink: #ffc0cb;
+            --note-blue: #add8e6;
+            --note-green: #90ee90;
+            --note-purple: #dda0dd;
+            --note-gray: #d3d3d3;
+            --holiday-color: #ff0000;
+        }
+        .contrast-theme .note, .contrast-theme button, .contrast-theme input, .contrast-theme select, .contrast-theme textarea, .contrast-theme .modal-content {
+            border: 2px solid #000 !important;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        html {
+            scroll-behavior: smooth;
+        }
+
+        html, body {
+            width: 100%;
+            height: 100%;
+            overflow-x: hidden;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background-color: var(--bg-primary);
+            color: var(--text-primary);
+            font-size: var(--font-size);
+            overscroll-behavior: none;
+        }
+        
+        @media (prefers-reduced-motion: reduce) {
+            html {
+                scroll-behavior: auto;
+            }
+            *, *::before, *::after {
+                animation-duration: 0.01ms !important;
+                animation-iteration-count: 1 !important;
+                transition-duration: 0.01ms !important;
+                scroll-behavior: auto !important;
+            }
+        }
+        body.shared-view-active {
+            --note-shadow: none; /* Lighter shadow for shared view */
+        }
+        body.shared-view-active .note {
+            transition: none !important;
+        }
+
+
+        /* --- Layout --- */
+        .page-container {
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+        }
+        .content-page {
+            padding: 20px;
+            max-width: 800px;
+            margin: 20px auto;
+            background: var(--bg-secondary);
+            border-radius: 8px;
+            overflow-y: auto;
+            height: calc(100vh - 120px);
+        }
+        .content-page h1 { margin-bottom: 20px; }
+        .content-page h2 { margin-top: 30px; margin-bottom: 10px; border-bottom: 1px solid var(--border-color); padding-bottom: 5px;}
+        .content-page p { line-height: 1.8; margin-bottom: 15px; }
+        .content-page a { color: var(--accent-primary); }
+        .content-page ul { padding-left: 20px; }
+        .content-page li { margin-bottom: 10px; }
+
+        #app-container {
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+        }
+        
+        header {
+            flex-shrink: 0;
+            background-color: var(--bg-header);
+            border-bottom: 1px solid var(--border-color);
+            padding: 8px;
+            z-index: var(--z-header);
+            box-shadow: 0 2px 5px var(--shadow-color);
+            overflow-x: auto;
+            white-space: nowrap;
+        }
+        
+        .header-controls {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        main {
+            flex-grow: 1;
+            display: flex;
+            position: relative;
+            overflow: hidden;
+        }
+
+        #board-container {
+            flex-grow: 1;
+            position: relative;
+            overflow: auto;
+            min-height: 100%;
+        }
+
+        #board {
+            position: absolute;
+            width: 3000px;
+            height: 3000px;
+        }
+
+        #calendar-view, #today-widget-view {
+            display: none;
+            flex-direction: column;
+            width: 100%;
+            height: 100%;
+            background-color: var(--bg-secondary);
+            overflow: auto;
+            padding: 10px;
+        }
+
+        .view-visible {
+            display: flex !important;
+        }
+
+        footer {
+            padding: 15px;
+            text-align: center;
+            background: var(--bg-header);
+            border-top: 1px solid var(--border-color);
+            flex-shrink: 0;
+        }
+        footer a {
+            margin: 0 10px;
+            color: var(--text-secondary);
+            text-decoration: none;
+            cursor: pointer;
+        }
+        footer a:hover {
+            text-decoration: underline;
+        }
+
+        /* --- Components --- */
+        button, .button {
+            background-color: var(--bg-secondary);
+            color: var(--text-primary);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            padding: 8px 12px;
+            cursor: pointer;
+            font-size: 0.9em;
+            transition: background-color 0.2s, box-shadow 0.2s;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+        button:hover, .button:hover {
+            background-color: var(--accent-primary);
+            color: white;
+            border-color: var(--accent-primary);
+        }
+        button:focus, .button:focus {
+            outline: none;
+            box-shadow: 0 0 0 3px var(--accent-primary-alpha, rgba(0, 122, 255, 0.3));
+        }
+        button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+        button.primary {
+            background-color: var(--accent-primary);
+            color: white;
+        }
+        button.primary:hover {
+            opacity: 0.9;
+        }
+        button svg {
+            width: 16px;
+            height: 16px;
+            fill: currentColor;
+        }
+
+        input, select, textarea {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            background-color: var(--bg-primary);
+            color: var(--text-primary);
+            font-size: 1em;
+        }
+        input:focus, select:focus, textarea:focus {
+            outline: none;
+            border-color: var(--accent-primary);
+            box-shadow: 0 0 0 2px var(--accent-primary-alpha, rgba(0, 122, 255, 0.3));
+        }
+
+        /* --- Sticky Note --- */
+        .note {
+            position: absolute;
+            background-color: var(--note-yellow);
+            padding: 10px;
+            box-shadow: 0 4px 8px var(--shadow-color);
+            border-radius: 4px;
+            border: 1px solid rgba(0,0,0,0.1);
+            display: flex;
+            flex-direction: column;
+            cursor: move;
+            touch-action: none;
+            z-index: var(--z-note-default);
+            min-width: 150px;
+            min-height: 100px;
+        }
+        .note.dragging {
+            z-index: var(--z-note-dragging);
+            box-shadow: 0 10px 20px rgba(0,0,0,0.2);
+            opacity: 0.95;
+        }
+        .note.color-yellow { background-color: var(--note-yellow); }
+        .note.color-pink { background-color: var(--note-pink); }
+        .note.color-blue { background-color: var(--note-blue); }
+        .note.color-green { background-color: var(--note-green); }
+        .note.color-purple { background-color: var(--note-purple); }
+        .note.color-gray { background-color: var(--note-gray); }
+
+        .note-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding-bottom: 5px;
+        }
+        .note-title {
+            flex-grow: 1;
+            padding: 4px;
+            border: none;
+            background: transparent;
+            font-weight: bold;
+            color: var(--text-primary);
+        }
+        .note-title:focus {
+            background: rgba(255,255,255,0.5);
+            outline: none;
+        }
+        .note-delete-btn {
+            position: absolute;
+            top: 2px;
+            right: 2px;
+            width: 20px;
+            height: 20px;
+            border: none;
+            background: transparent;
+            color: var(--text-secondary);
+            font-size: 1.2em;
+            line-height: 1;
+            cursor: pointer;
+            border-radius: 50%;
+            padding: 0;
+            opacity: 0.5;
+        }
+        .note:hover .note-delete-btn {
+            opacity: 1;
+        }
+        .note-delete-btn:hover {
+            background-color: rgba(0,0,0,0.1);
+            color: var(--text-primary);
+        }
+        .note-body {
+            flex-grow: 1;
+            padding: 4px;
+            border: none;
+            background: transparent;
+            resize: none;
+            font-family: inherit;
+            font-size: 1em;
+            line-height: 1.4;
+            color: var(--text-primary);
+        }
+        .note-body:focus {
+            background: rgba(255,255,255,0.5);
+            outline: none;
+        }
+        .note-footer {
+            font-size: 0.75em;
+            color: var(--text-secondary);
+            padding-top: 5px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 4px;
+        }
+        .note-tags span {
+            background-color: rgba(0,0,0,0.08);
+            padding: 2px 6px;
+            border-radius: 10px;
+        }
+        .due-date-badge {
+            background-color: var(--accent-secondary);
+            color: white;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-weight: bold;
+        }
+        .note-resizer {
+            position: absolute;
+            width: 16px;
+            height: 16px;
+            right: -4px;
+            bottom: -4px;
+            cursor: se-resize;
+            background-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 12 12"><path fill="%23333" d="M12 12H0l12-12v12z" opacity="0.3"/></svg>');
+        }
+        .note-image-container {
+            max-height: 200px;
+            overflow: hidden;
+            margin-top: 5px;
+        }
+        .note-image-container img {
+            width: 100%;
+            height: auto;
+            display: block;
+            border-radius: 4px;
+        }
+        .note-checklist { list-style: none; padding-left: 5px; }
+        .note-checklist li { display: flex; align-items: center; gap: 5px; margin-bottom: 2px; }
+        .note-checklist input[type="checkbox"] { width: auto; }
+        .note-checklist span { flex-grow: 1; }
+        .note-checklist span.done { text-decoration: line-through; opacity: 0.7; }
+
+        /* --- Modals --- */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.6);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            z-index: var(--z-modal);
+        }
+        .modal-overlay.visible {
+            display: flex;
+        }
+        .modal-content {
+            background-color: var(--bg-secondary);
+            padding: 20px;
+            border-radius: 12px;
+            max-width: 90%;
+            width: 500px;
+            max-height: 90vh;
+            overflow-y: auto;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.3);
+        }
+        #blog-modal .modal-content, #privacy-policy-modal .modal-content {
+            width: 800px;
+            max-width: 95%;
+        }
+        #blog-modal-content h2, #privacy-policy-modal-content h2, #blog-modal-content h3, #privacy-policy-modal-content h3 {
+            margin-top: 30px; margin-bottom: 10px; border-bottom: 1px solid var(--border-color); padding-bottom: 5px;
+        }
+        #blog-modal-content p, #privacy-policy-modal-content p {
+            line-height: 1.8; margin-bottom: 15px;
+        }
+        #blog-modal-content ul, #privacy-policy-modal-content ul {
+            padding-left: 20px;
+        }
+        #blog-modal-content li, #privacy-policy-modal-content li {
+            margin-bottom: 10px;
+        }
+
+
+        .modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+        .modal-header h2 {
+            margin: 0;
+            font-size: 1.4em;
+        }
+        .modal-close-btn {
+            background: none;
+            border: none;
+            font-size: 1.8em;
+            cursor: pointer;
+            color: var(--text-secondary);
+        }
+        .form-group {
+            margin-bottom: 15px;
+        }
+        .form-group label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: bold;
+        }
+
+        /* --- Calendar --- */
+        #calendar-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 10px 0;
+        }
+        #calendar-grid {
+            display: grid;
+            grid-template-columns: repeat(7, 1fr);
+            gap: 1px;
+            background-color: var(--border-color);
+            border: 1px solid var(--border-color);
+        }
+        .calendar-day-header, .calendar-day {
+            background-color: var(--bg-secondary);
+            padding: 8px;
+            min-height: 100px;
+        }
+        .calendar-day-header {
+            text-align: center;
+            font-weight: bold;
+            min-height: auto;
+        }
+        .calendar-day.other-month {
+            opacity: 0.5;
+        }
+        .calendar-day.today .day-number {
+            background-color: var(--accent-primary);
+            color: white;
+            border-radius: 50%;
+            width: 24px;
+            height: 24px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .calendar-day.holiday .day-number {
+            color: var(--holiday-color);
+            font-weight: bold;
+        }
+        .holiday-name {
+            font-size: 0.7em;
+            color: var(--holiday-color);
+            text-align: center;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            margin-top: 2px;
+        }
+        .calendar-event {
+            background-color: var(--accent-secondary);
+            color: white;
+            padding: 2px 5px;
+            border-radius: 4px;
+            font-size: 0.8em;
+            margin-top: 4px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            cursor: pointer;
+        }
+
+        /* --- Shared View --- */
+        .shared-view-watermark {
+            position: fixed;
+            bottom: 10px;
+            right: 10px;
+            background-color: rgba(0,0,0,0.5);
+            color: white;
+            padding: 5px 10px;
+            border-radius: 5px;
+            font-size: 0.8em;
+            z-index: 1001;
+            pointer-events: none;
+        }
+        .redacted {
+            background-color: var(--text-primary);
+            color: var(--text-primary);
+            border-radius: 3px;
+            user-select: none;
+        }
+        
+        /* --- Landing Page Specific --- */
+        .logo {
+            font-family: 'Fredoka One', cursive;
+            font-size: 3em;
+            color: var(--accent-primary);
+            text-align: center;
+            margin-bottom: 10px;
+            letter-spacing: 1px;
+        }
+        .tagline {
+            text-align: center;
+            font-size: 1.2em;
+            color: var(--text-secondary);
+            margin-bottom: 30px;
+        }
+        #how-to-use-section {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 20px;
+            text-align: center;
+        }
+        .feature-card {
+            padding: 20px;
+            border-radius: 8px;
+            background-color: var(--bg-primary);
+            opacity: 0;
+            transform: translateY(20px);
+            transition: opacity 0.6s ease-out, transform 0.6s ease-out;
+        }
+        .feature-card.is-visible {
+            opacity: 1;
+            transform: translateY(0);
+        }
+        .feature-card svg {
+            width: 50px;
+            height: 50px;
+            margin-bottom: 15px;
+            color: var(--accent-primary);
+        }
+        .feature-card h3 {
+            margin-bottom: 10px;
+            font-size: 1.2em;
+        }
+        #blog-section ul {
+            list-style: none;
+            padding: 0;
+            column-count: 2;
+            column-gap: 20px;
+        }
+        #blog-section li {
+            margin-bottom: 15px;
+        }
+        @media (max-width: 600px) {
+            .logo {
+                font-size: 2.2em;
+            }
+            .tagline {
+                font-size: 1em;
+            }
+            #blog-section ul {
+                column-count: 1;
+            }
+        }
+
+        /* Color Palette */
+        .color-palette {
+            position: absolute;
+            display: flex;
+            gap: 8px;
+            background: var(--bg-secondary);
+            padding: 8px;
+            border-radius: 50px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+            z-index: 2000;
+        }
+        .color-swatch {
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            cursor: pointer;
+            border: 2px solid var(--border-color);
+            transition: transform 0.1s ease-out;
+        }
+        .color-swatch:hover {
+            transform: scale(1.1);
+        }
+        .color-swatch.yellow { background-color: var(--note-yellow); }
+        .color-swatch.pink { background-color: var(--note-pink); }
+        .color-swatch.blue { background-color: var(--note-blue); }
+        .color-swatch.green { background-color: var(--note-green); }
+        .color-swatch.purple { background-color: var(--note-purple); }
+        .color-swatch.gray { background-color: var(--note-gray); }
+
+        /* --- Utilities & Responsive --- */
+        .hidden { display: none !important; }
+        
+        @media (max-width: 768px) {
+            main {
+                flex-direction: column;
+            }
+            #board-container {
+                height: 65vh;
+            }
+            #side-panel {
+                height: 35vh;
+                width: 100%;
+                border-top: 1px solid var(--border-color);
+            }
+            .modal-content {
+                width: 95%;
+            }
+            .content-page {
+                padding: 15px;
+                margin: 10px;
+                height: calc(100vh - 100px);
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="page-container">
+        <!-- Landing Page (Default View) -->
+        <div id="landing-page" class="content-page">
+            <div class="logo">Sticky Memo Calendar</div>
+            <p class="tagline">あなたの思考を整理する、最もシンプルな方法</p>
+            <p>Sticky Memo Calendarは、オフラインで動作する軽量な付箋メモ＆カレンダーアプリです。思いついたアイデアをすぐに書き留め、カレンダーと連携し、必要ならワンタップでLINE共有。あなたの毎日を少しだけスマートにします。</p>
+            <br>
+            <button id="start-app-btn" class="primary" style="font-size: 1.2em; padding: 12px 24px;">アプリを無料で使い始める</button>
+
+            <section id="how-to-use-section">
+                <h2>使い方</h2>
+                <div class="feature-card" style="transition-delay: 0.1s;">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>
+                    <h3>直感的な付箋ボード</h3>
+                    <p>ドラッグ＆ドロップで自由に付箋を配置、リサイズ、色分けができます。</p>
+                </div>
+                <div class="feature-card" style="transition-delay: 0.2s;">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+                    <h3>カレンダー連携</h3>
+                    <p>付箋をカレンダーにドラッグするだけで、簡単に予定を作成できます。</p>
+                </div>
+                <div class="feature-card" style="transition-delay: 0.3s;">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"></path><polyline points="16 6 12 2 8 6"></polyline><line x1="12" y1="2" x2="12" y2="15"></line></svg>
+                    <h3>かんたん共有</h3>
+                    <p>現在のボードの状態を、ワンタップでLINEの友だちに共有できます。</p>
+                </div>
+            </section>
+            
+            <section id="blog-section">
+                <h2>ブログ</h2>
+                <p>生産性向上やメモ術に関するお役立ち情報を発信しています。</p>
+                <ul id="blog-list-landing">
+                    <!-- Blog posts will be populated by JS -->
+                </ul>
+                <a href="#/blog" class="nav-link">すべての記事を見る &rarr;</a>
+            </section>
+        </div>
+
+        <!-- Main App (Hidden by default) -->
+        <div id="app-container" class="hidden">
+            <header>
+                <div class="header-controls">
+                    <button id="add-note-btn" data-i18n="addNote">付箋を追加</button>
+                    <input type="search" id="search-box" data-i18n-placeholder="searchPlaceholder" placeholder="検索...">
+                    <button id="toggle-calendar-btn" data-i18n="calendar">カレンダー</button>
+                    <button id="toggle-board-btn" class="hidden" data-i18n="board">ボード</button>
+                    <button id="line-share-btn" data-i18n="shareOnLINE">LINEで共有</button>
+                    <button id="settings-btn" data-i18n="settings">設定</button>
+                </div>
+            </header>
+            <!-- AdSense Placeholder -->
+            <div id="ad-space-top" style="width: 100%; min-height: 50px; background: #eee; text-align: center; line-height: 50px; color: #999;">広告スペース</div>
+            <main>
+                <div id="board-container" class="view-visible">
+                    <div id="board"></div>
+                </div>
+                <div id="calendar-view">
+                    <div id="calendar-header">
+                        <button id="prev-month-btn">&lt;</button>
+                        <h2 id="current-month-year"></h2>
+                        <button id="next-month-btn">&gt;</button>
+                    </div>
+                    <div id="calendar-days-header"></div>
+                    <div id="calendar-grid"></div>
+                </div>
+                <div id="today-widget-view">
+                    <h2 data-i18n="todayWidget">Todayウィジェット</h2>
+                    <div id="today-content"></div>
+                </div>
+            </main>
+        </div>
+
+        <!-- Blog Page (List of all articles) -->
+        <div id="blog-page" class="content-page hidden">
+            <h1>ブログ記事一覧</h1>
+            <ul id="blog-list-full">
+                <!-- Blog posts will be populated by JS -->
+            </ul>
+        </div>
+        
+        <footer id="main-footer">
+            <a href="#/" class="nav-link">トップ</a> |
+            <a href="#/blog" class="nav-link">ブログ</a> |
+            <a href="#/privacy" class="nav-link" data-modal="privacy-policy-modal">プライバシーポリシー</a> |
+            <a href="#/contact" class="nav-link" data-modal="contact-modal">お問い合わせ</a>
+        </footer>
+    </div>
+
+    <!-- Modals -->
+    <div id="settings-modal" class="modal-overlay">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 data-i18n="settings">設定</h2>
+                <button class="modal-close-btn">&times;</button>
+            </div>
+            <div class="form-group">
+                <label for="theme-select" data-i18n="theme">テーマ</label>
+                <select id="theme-select">
+                    <option value="light" data-i18n="light">ライト</option>
+                    <option value="dark" data-i18n="dark">ダーク</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label for="language-select" data-i18n="language">言語</label>
+                <select id="language-select">
+                    <option value="ja">日本語</option>
+                    <option value="en">English</option>
+                </select>
+            </div>
+             <div class="form-group">
+                <label for="contrast-toggle" data-i18n="highContrast">ハイコントラスト</label>
+                <input type="checkbox" id="contrast-toggle" style="width:auto;">
+            </div>
+            <hr style="margin: 20px 0;">
+            <h3 data-i18n="dataManagement">データ管理</h3>
+            <div class="form-group" style="display:flex; gap: 10px;">
+                 <button id="export-json-btn" data-i18n="exportJSON">JSONエクスポート</button>
+                 <button id="import-json-btn" data-i18n="importJSON">JSONインポート</button>
+                 <input type="file" id="json-file-input" class="hidden" accept=".json">
+            </div>
+            <hr style="margin: 20px 0;">
+            <h3 data-i18n="pwa">PWA</h3>
+            <button id="install-pwa-btn" data-i18n="installApp">アプリをインストール</button>
+        </div>
+    </div>
+    
+    <div id="pin-lock-overlay" class="modal-overlay">
+        <div class="modal-content" style="text-align:center;">
+            <h2 data-i18n="enterPIN">PINを入力</h2>
+            <input type="password" id="pin-input" pattern="[0-9]*" inputmode="numeric" maxlength="4" style="font-size: 2em; text-align: center; letter-spacing: 1em;">
+            <button id="pin-submit-btn" class="primary" style="margin-top: 15px;" data-i18n="unlock">ロック解除</button>
+        </div>
+    </div>
+
+    <div id="blog-modal" class="modal-overlay">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 id="blog-modal-title"></h2>
+                <button class="modal-close-btn">&times;</button>
+            </div>
+            <div id="blog-modal-content"></div>
+        </div>
+    </div>
+
+    <div id="privacy-policy-modal" class="modal-overlay">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2>プライバシーポリシー</h2>
+                <button class="modal-close-btn">&times;</button>
+            </div>
+            <div id="privacy-policy-modal-content">
+                 <p>最終更新日: 2025年8月26日</p>
+                <p>当サイト「Sticky Memo Calendar」（以下、「当サイト」といいます。）は、ユーザーの個人情報保護の重要性について認識し、個人情報の保護に関する法律（以下、「個人情報保護法」といいます。）を遵守すると共に、以下のプライバシーポリシー（以下、「本ポリシー」といいます。）に従い、適切な取扱い及び保護に努めます。</p>
+                
+                <h2>1. 運営者情報</h2>
+                <p>運営者: Midsummer</p>
+                <p>連絡先: <a href="mailto:czongyun01@gmail.com">czongyun01@gmail.com</a></p>
+
+                <h2>2. データの保存場所について</h2>
+                <p>本アプリケーションは、ユーザーが入力したすべてのデータ（付箋の内容、カレンダーの予定など）を、ユーザー自身のブラウザ内にある安全なストレージ（LocalStorageおよびIndexedDB）にのみ保存します。これらのデータが外部のサーバーに送信・保存されることは一切ありません。</p>
+
+                <h2>3. 広告配信について</h2>
+                <p>当サイトでは、第三者配信の広告サービス「Google AdSense」を利用しています。このような広告配信事業者は、ユーザーの興味に応じた商品やサービスの広告を表示するため、当サイトや他サイトへのアクセスに関する情報『Cookie』(氏名、住所、メール ア ドレス、電話番号は含まれません) を使用することがあります。</p>
+                <p>Google AdSenseに関して、このプロセスの詳細やこのような情報が広告配信事業者に使用されないようにする方法については、<a href="https://policies.google.com/technologies/ads" target="_blank" rel="noopener noreferrer">こちら</a>をクリックしてください。</p>
+
+                <h2>4. アクセス解析ツールについて</h2>
+                <p>当サイトでは、Googleによるアクセス解析ツール「Googleアナリティクス」を利用しています。このGoogleアナリティクスはトラフィックデータの収集のためにCookieを使用しています。このトラフィックデータは匿名で収集されており、個人を特定するものではありません。この機能はCookieを無効にすることで収集を拒否することが出来ますので、お使いのブラウザの設定をご確認ください。この規約に関して、詳しくは<a href="https://marketingplatform.google.com/about/analytics/terms/jp/" target="_blank" rel="noopener noreferrer">こちら</a>、または<a href="https://policies.google.com/technologies/partner-sites" target="_blank" rel="noopener noreferrer">こちら</a>をクリックしてください。</p>
+                
+                <h2>5. 免責事項</h2>
+                <p>当サイトからのリンクやバナーなどで移動したサイトで提供される情報、サービス等について一切の責任を負いません。また、当サイトのコンテンツ・情報について、できる限り正確な情報を提供するように努めておりますが、正確性や安全性を保証するものではありません。情報が古くなっていることもございます。当サイトに掲載された内容によって生じた損害等の一切の責任を負いかねますのでご了承ください。</p>
+
+                <h2>6. 著作権について</h2>
+                <p>当サイトで掲載している文章や画像などにつきましては、無断転載することを禁止します。当サイトは著作権や肖像権の侵害を目的としたものではありません。著作権や肖像権に関して問題がございましたら、お問い合わせフォームよりご連絡ください。迅速に対応いたします。</p>
+
+                <h2>7. プライバシーポリシーの変更について</h2>
+                <p>当サイトは、個人情報に関して適用される日本の法令を遵守するとともに、本ポリシーの内容を適宜見直しその改善に努めます。修正された最新のプライバシーポリシーは常に本ページにて開示されます。</p>
+            </div>
+        </div>
+    </div>
+
+    <div id="contact-modal" class="modal-overlay">
+        <div class="modal-content">
+             <div class="modal-header">
+                <h2>お問い合わせ</h2>
+                <button class="modal-close-btn">&times;</button>
+            </div>
+            <p>ご意見・ご要望・不具合のご報告は、以下のフォームまたはメールアドレスまでご連絡ください。</p>
+            <form id="contact-form">
+                <div class="form-group">
+                    <label for="contact-name">お名前</label>
+                    <input type="text" id="contact-name" required>
+                </div>
+                <div class="form-group">
+                    <label for="contact-email">メールアドレス</label>
+                    <input type="email" id="contact-email" required>
+                </div>
+                <div class="form-group">
+                    <label for="contact-message">メッセージ</label>
+                    <textarea id="contact-message" rows="5" required></textarea>
+                </div>
+                <button type="submit" class="primary">送信</button>
+            </form>
+            <p style="margin-top: 20px;">メールでのお問い合わせ: <a href="mailto:czongyun01@gmail.com">czongyun01@gmail.com</a></p>
+        </div>
+    </div>
+    
+    <div id="confirm-modal" class="modal-overlay">
+        <div class="modal-content" style="width: auto; text-align: center;">
+            <h2 id="confirm-modal-title">確認</h2>
+            <p id="confirm-modal-message" style="margin: 20px 0;">この付箋を本当に削除しますか？</p>
+            <div style="display: flex; justify-content: center; gap: 10px;">
+                <button id="confirm-modal-cancel-btn" class="button">キャンセル</button>
+                <button id="confirm-modal-ok-btn" class="primary">OK</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="toast-container" style="position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); z-index: 3000; display: flex; flex-direction: column; gap: 10px;"></div>
+
+    <script>
+    // --- App Entry Point ---
+    document.addEventListener('DOMContentLoaded', () => {
+        const App = (function() {
+
+            // --- Type Definitions (as comments for clarity) ---
+            /*
+            type Note = {
+                id: string;
+                title: string;
+                body: string;
+                tags: string[];
+                color: 'yellow' | 'pink' | 'blue' | 'green' | 'purple' | 'gray';
+                x: number;
+                y: number;
+                w: number;
+                h: number;
+                rotate: number;
+                checklist: { text: string; done: boolean }[];
+                dueAt: string | null;
+                imageIds: string[];
+                createdAt: string;
+                updatedAt: string;
+                zIndex: number;
+                isOriginal?: boolean; // Used in shared views
+            };
+
+            type ImageRecord = {
+                id: string;
+                blob: Blob;
+            };
+
+            type Event = {
+                id: string;
+                title: string;
+                description: string;
+                start: string;
+                end: string;
+                allDay: boolean;
+                location: string;
+                tags: string[];
+                color: string;
+                linkNoteId: string | null;
+                reminders: { minutes: number }[];
+            };
+
+            type AppState = {
+                notes: Note[];
+                events: Event[];
+                settings: {
+                    locale: 'ja' | 'en';
+                    theme: 'light' | 'dark';
+                    contrast: boolean;
+                    pin: string | null;
+                };
+            };
+            */
+
+            // --- Constants & Config ---
+            const DB_NAME = 'StuckyMemoDB';
+            const DB_VERSION = 1;
+            const IMAGE_STORE_NAME = 'images';
+            const USE_FIREBASE = false; // Set to true and fill config to enable
+            const FIREBASE_CONFIG = { /* apiKey: "...", authDomain: "...", ... */ };
+
+            // --- State Management ---
+            let state = {
+                notes: [],
+                events: [],
+                settings: {
+                    locale: 'ja',
+                    theme: 'light',
+                    contrast: false,
+                    pin: null,
+                }
+            };
+            let highestZIndex = 1;
+            const undoStack = [];
+            const redoStack = [];
+            let sharedViewInfo = {
+                isShared: false,
+                role: 'viewer',
+                createdAt: null
+            };
+
+            // --- i18n Dictionary ---
+            const i18n = {
+                ja: {
+                    addNote: "付箋を追加", searchPlaceholder: "検索...", calendar: "カレンダー", board: "ボード", shareOnLINE: "LINEで共有", settings: "設定",
+                    theme: "テーマ", light: "ライト", dark: "ダーク", language: "言語", highContrast: "ハイコントラスト",
+                    dataManagement: "データ管理", exportJSON: "JSONエクスポート", importJSON: "JSONインポート",
+                    pwa: "PWA", installApp: "アプリをインストール", installPrompt: "このアプリをホーム画面に追加して、オフラインでも利用できます。",
+                    enterPIN: "PINを入力", unlock: "ロック解除",
+                    todayWidget: "Todayウィジェット",
+                    tutorialTitle1: "ようこそ！",
+                    tutorialBody1: "これは付箋メモアプリです。\n- 右下の角をドラッグしてリサイズ\n- 付箋をドラッグして移動\n- ダブルクリックで編集",
+                    tutorialTitle2: "共有方法",
+                    tutorialBody2: "「LINEで共有」ボタンから、現在のボードの状態を簡単に友達に送れます。",
+                    tutorialTitle3: "カレンダー連携",
+                    tutorialBody3: "「カレンダー」ボタンで表示を切り替えられます。付箋をカレンダーにドラッグ＆ドロップすると、イベントとして登録できます。",
+                    generatingLink: "リンクを生成しています...",
+                    viewerMode: "閲覧モード",
+                    commenterMode: "コメントモード",
+                    shareLinkTooLong: "共有リンクが長すぎます。付箋の数を減らしてください。",
+                    shareLinkFailed: "共有リンクの読み込みに失敗しました。",
+                    shareMessage: "メモが共有されました！"
+                },
+                en: {
+                    addNote: "Add Note", searchPlaceholder: "Search...", calendar: "Calendar", board: "Board", shareOnLINE: "Share on LINE", settings: "Settings",
+                    theme: "Theme", light: "Light", dark: "Dark", language: "Language", highContrast: "High Contrast",
+                    dataManagement: "Data Management", exportJSON: "Export JSON", importJSON: "Import JSON",
+                    pwa: "PWA", installApp: "Install App", installPrompt: "Add this app to your home screen for offline access.",
+                    enterPIN: "Enter PIN", unlock: "Unlock",
+                    todayWidget: "Today Widget",
+                    tutorialTitle1: "Welcome!",
+                    tutorialBody1: "This is a sticky note app.\n- Drag the bottom-right corner to resize.\n- Drag the note to move it.\n- Double-click to edit.",
+                    tutorialTitle2: "How to Share",
+                    tutorialBody2: "Use the 'Share on LINE' button to easily send your current board to friends.",
+                    tutorialTitle3: "Calendar Integration",
+                    tutorialBody3: "Toggle the view with the 'Calendar' button. Drag and drop a note onto the calendar to create an event.",
+                    generatingLink: "Generating link...",
+                    viewerMode: "Viewer Mode",
+                    commenterMode: "Commenter Mode",
+                    shareLinkTooLong: "Share link is too long. Please reduce the number of notes.",
+                    shareLinkFailed: "Failed to load share link.",
+                    shareMessage: "Notes have been shared!"
+                }
+            };
+
+            // --- DOM Elements ---
+            const allPages = document.querySelectorAll('.content-page, #app-container');
+            const appContainer = document.getElementById('app-container');
+            const landingPage = document.getElementById('landing-page');
+            const mainFooter = document.getElementById('main-footer');
+            const startAppBtn = document.getElementById('start-app-btn');
+
+            const boardEl = document.getElementById('board');
+            const boardContainerEl = document.getElementById('board-container');
+            const calendarViewEl = document.getElementById('calendar-view');
+            const addNoteBtn = document.getElementById('add-note-btn');
+            const toggleCalendarBtn = document.getElementById('toggle-calendar-btn');
+            const toggleBoardBtn = document.getElementById('toggle-board-btn');
+            const lineShareBtn = document.getElementById('line-share-btn');
+            const settingsBtn = document.getElementById('settings-btn');
+            const settingsModal = document.getElementById('settings-modal');
+            const blogModal = document.getElementById('blog-modal');
+            const privacyModal = document.getElementById('privacy-policy-modal');
+            const contactModal = document.getElementById('contact-modal');
+            const contactForm = document.getElementById('contact-form');
+            const confirmModal = document.getElementById('confirm-modal');
+            const confirmOkBtn = document.getElementById('confirm-modal-ok-btn');
+            const confirmCancelBtn = document.getElementById('confirm-modal-cancel-btn');
+            let noteIdToDelete = null;
+            
+            // --- Database ---
+            let db;
+            function initDB() {
+                return new Promise((resolve, reject) => {
+                    const request = indexedDB.open(DB_NAME, DB_VERSION);
+                    request.onerror = (event) => reject("Database error: " + request.error);
+                    request.onsuccess = (event) => {
+                        db = request.result;
+                        resolve(db);
+                    };
+                    request.onupgradeneeded = (event) => {
+                        const db = event.target.result;
+                        if (!db.objectStoreNames.contains(IMAGE_STORE_NAME)) {
+                            db.createObjectStore(IMAGE_STORE_NAME, { keyPath: 'id' });
+                        }
+                    };
+                });
+            }
+
+            function saveImage(id, blob) {
+                return new Promise((resolve, reject) => {
+                    const transaction = db.transaction([IMAGE_STORE_NAME], 'readwrite');
+                    const store = transaction.objectStore(IMAGE_STORE_NAME);
+                    const request = store.put({ id, blob });
+                    request.onsuccess = () => resolve();
+                    request.onerror = () => reject(request.error);
+                });
+            }
+
+            function getImage(id) {
+                return new Promise((resolve, reject) => {
+                    const transaction = db.transaction([IMAGE_STORE_NAME], 'readonly');
+                    const store = transaction.objectStore(IMAGE_STORE_NAME);
+                    const request = store.get(id);
+                    request.onsuccess = () => resolve(request.result ? request.result.blob : null);
+                    request.onerror = () => reject(request.error);
+                });
+            }
+
+            // --- State Persistence ---
+            function saveState() {
+                if (sharedViewInfo.isShared) return; // Do not save state in shared view
+                try {
+                    const stateToSave = {
+                        notes: state.notes,
+                        events: state.events,
+                        settings: state.settings
+                    };
+                    localStorage.setItem('stuckyMemoState', JSON.stringify(stateToSave));
+                } catch (e) {
+                    console.error("Failed to save state:", e);
+                    showToast("Error saving data. Storage might be full.");
+                }
+            }
+
+            function loadState() {
+                const savedState = localStorage.getItem('stuckyMemoState');
+                if (savedState) {
+                    const parsedState = JSON.parse(savedState);
+                    state = { ...state, ...parsedState };
+                    // Recalculate highest z-index
+                    highestZIndex = Math.max(1, ...state.notes.map(n => n.zIndex || 1));
+                } else {
+                    // Create initial tutorial notes if no state exists
+                    createInitialData();
+                }
+            }
+            
+            // --- Undo/Redo ---
+            function pushUndoState() {
+                if (sharedViewInfo.isShared) return;
+                undoStack.push(JSON.stringify(state.notes));
+                redoStack.length = 0; // Clear redo stack
+                if (undoStack.length > 30) {
+                    undoStack.shift(); // Limit undo history
+                }
+            }
+
+            function undo() {
+                if (sharedViewInfo.isShared || undoStack.length === 0) return;
+                redoStack.push(JSON.stringify(state.notes));
+                state.notes = JSON.parse(undoStack.pop());
+                renderBoard();
+                saveState();
+            }
+
+            function redo() {
+                if (sharedViewInfo.isShared || redoStack.length === 0) return;
+                undoStack.push(JSON.stringify(state.notes));
+                state.notes = JSON.parse(redoStack.pop());
+                renderBoard();
+                saveState();
+            }
+
+            // --- Note Logic ---
+            function createNote(options = {}) {
+                pushUndoState();
+                const now = new Date().toISOString();
+                const newNote = {
+                    id: `note_${Date.now()}`,
+                    title: options.title || "New Note",
+                    body: options.body || "",
+                    tags: options.tags || [],
+                    color: options.color || 'yellow',
+                    x: options.x || (boardContainerEl.scrollLeft + 50),
+                    y: options.y || (boardContainerEl.scrollTop + 50),
+                    w: options.w || 200,
+                    h: options.h || 150,
+                    rotate: options.rotate || (Math.random() * 8 - 4),
+                    checklist: options.checklist || [],
+                    dueAt: options.dueAt || null,
+                    imageIds: options.imageIds || [],
+                    createdAt: now,
+                    updatedAt: now,
+                    zIndex: ++highestZIndex,
+                };
+                state.notes.push(newNote);
+                saveState();
+                renderBoard();
+            }
+
+            function updateNote(id, updates) {
+                const note = state.notes.find(n => n.id === id);
+                if (note) {
+                    Object.assign(note, updates, { updatedAt: new Date().toISOString() });
+                    saveState();
+                    const noteEl = document.getElementById(id);
+                    if (noteEl) {
+                        if (updates.color) {
+                            const colors = ['yellow', 'pink', 'blue', 'green', 'purple', 'gray'];
+                            colors.forEach(c => noteEl.classList.remove(`color-${c}`));
+                            noteEl.classList.add(`color-${updates.color}`);
+                        }
+                        if (updates.title) {
+                            noteEl.querySelector('.note-title').value = updates.title;
+                        }
+                        if (updates.body) {
+                             noteEl.querySelector('.note-body').value = updates.body;
+                        }
+                    }
+                }
+            }
+            
+            function showDeleteConfirmModal(id) {
+                noteIdToDelete = id;
+                confirmModal.classList.add('visible');
+            }
+
+            function deleteNote() {
+                if (!noteIdToDelete) return;
+                pushUndoState();
+                state.notes = state.notes.filter(n => n.id !== noteIdToDelete);
+                saveState();
+                renderBoard();
+                noteIdToDelete = null;
+                confirmModal.classList.remove('visible');
+            }
+
+            // --- Rendering ---
+            function renderBoard() {
+                boardEl.innerHTML = '';
+                state.notes.forEach(note => {
+                    const noteEl = document.createElement('div');
+                    noteEl.id = note.id;
+                    noteEl.className = `note color-${note.color}`;
+                    noteEl.style.left = `${note.x}px`;
+                    noteEl.style.top = `${note.y}px`;
+                    noteEl.style.width = `${note.w}px`;
+                    noteEl.style.height = `${note.h}px`;
+                    noteEl.style.transform = `rotate(${note.rotate}deg)`;
+                    noteEl.style.zIndex = note.zIndex || 1;
+
+                    let checklistHTML = '';
+                    if (note.checklist && note.checklist.length > 0) {
+                        checklistHTML = `<ul class="note-checklist">${note.checklist.map((item, index) => `
+                            <li>
+                                <input type="checkbox" data-index="${index}" ${item.done ? 'checked' : ''}>
+                                <span class="${item.done ? 'done' : ''}">${item.text}</span>
+                            </li>
+                        `).join('')}</ul>`;
+                    }
+                    
+                    let imageHTML = `<div class="note-image-container" id="img-container-${note.id}"></div>`;
+
+                    noteEl.innerHTML = `
+                        <div class="note-header">
+                            <input class="note-title" value="${escapeHtml(note.title)}" placeholder="Title">
+                            <button class="note-delete-btn">&times;</button>
+                        </div>
+                        <textarea class="note-body" placeholder="Content...">${escapeHtml(note.body)}</textarea>
+                        ${checklistHTML}
+                        ${imageHTML}
+                        <div class="note-footer">
+                            <div class="note-tags">${note.tags.map(t => `<span>${escapeHtml(t)}</span>`).join(' ')}</div>
+                            ${note.dueAt ? `<div class="due-date-badge">${new Date(note.dueAt).toLocaleDateString()}</div>` : ''}
+                        </div>
+                        <div class="note-resizer"></div>
+                    `;
+                    
+                    boardEl.appendChild(noteEl);
+
+                    if (note.isOriginal && sharedViewInfo.isShared) {
+                        noteEl.querySelector('.note-title').readOnly = true;
+                        noteEl.querySelector('.note-body').readOnly = true;
+                    }
+                    
+                    if (note.imageIds && note.imageIds.length > 0) {
+                        const imgContainer = noteEl.querySelector(`#img-container-${note.id}`);
+                        note.imageIds.forEach(async (imgId) => {
+                            const blob = await getImage(imgId);
+                            if (blob) {
+                                const img = document.createElement('img');
+                                img.src = URL.createObjectURL(blob);
+                                imgContainer.appendChild(img);
+                            }
+                        });
+                    }
+
+                    addNoteEventListeners(noteEl, note);
+                });
+            }
+
+            function applyLanguage() {
+                const lang = state.settings.locale;
+                document.documentElement.lang = lang;
+                document.querySelectorAll('[data-i18n]').forEach(el => {
+                    const key = el.getAttribute('data-i18n');
+                    if (i18n[lang][key]) {
+                        el.textContent = i18n[lang][key];
+                    }
+                });
+                 document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
+                    const key = el.getAttribute('data-i18n-placeholder');
+                    if (i18n[lang][key]) {
+                        el.placeholder = i18n[lang][key];
+                    }
+                });
+            }
+
+            function applyTheme() {
+                document.body.classList.toggle('dark-theme', state.settings.theme === 'dark');
+                document.body.classList.toggle('contrast-theme', state.settings.contrast);
+                document.querySelector('meta[name="theme-color"]').setAttribute('content', state.settings.theme === 'dark' ? '#1c1c1e' : '#f2f2f2');
+            }
+
+            // --- Event Handlers ---
+            function addNoteEventListeners(noteEl, note) {
+                let isDragging = false, isResizing = false;
+                let startX, startY, startWidth, startHeight;
+                let longPressTimer;
+
+                const onPointerDown = (e) => {
+                    if (note.isOriginal && sharedViewInfo.isShared) return;
+                    if (e.target.closest('.note-delete-btn, .note-resizer, input, textarea')) return;
+
+                    note.zIndex = ++highestZIndex;
+                    noteEl.style.zIndex = note.zIndex;
+                    
+                    isDragging = true;
+                    noteEl.classList.add('dragging');
+
+                    startX = e.clientX || e.touches[0].clientX;
+                    startY = e.clientY || e.touches[0].clientY;
+                    
+                    pushUndoState();
+
+                    document.addEventListener('pointermove', onPointerMove);
+                    document.addEventListener('pointerup', onPointerUp);
+
+                    longPressTimer = setTimeout(() => {
+                        isDragging = false;
+                        noteEl.classList.remove('dragging');
+                        document.removeEventListener('pointermove', onPointerMove);
+                        document.removeEventListener('pointerup', onPointerUp);
+                        showColorPalette(e, note);
+                    }, 500);
+                };
+                
+                const onResizerDown = (e) => {
+                    e.stopPropagation();
+                    isResizing = true;
+                    startWidth = note.w;
+                    startHeight = note.h;
+                    startX = e.clientX || e.touches[0].clientX;
+                    startY = e.clientY || e.touches[0].clientY;
+                    pushUndoState();
+                    document.addEventListener('pointermove', onPointerMove);
+                    document.addEventListener('pointerup', onPointerUp);
+                };
+
+                const onPointerMove = (e) => {
+                    clearTimeout(longPressTimer);
+                    const currentX = e.clientX || e.touches[0].clientX;
+                    const currentY = e.clientY || e.touches[0].clientY;
+                    const dx = currentX - startX;
+                    const dy = currentY - startY;
+                    
+                    if (isDragging) {
+                        note.x += dx;
+                        note.y += dy;
+                        noteEl.style.left = `${note.x}px`;
+                        noteEl.style.top = `${note.y}px`;
+                        startX = currentX;
+                        startY = currentY;
+                    } else if (isResizing) {
+                        note.w = Math.max(150, startWidth + dx);
+                        note.h = Math.max(100, startHeight + dy);
+                        noteEl.style.width = `${note.w}px`;
+                        noteEl.style.height = `${note.h}px`;
+                    }
+                };
+
+                const onPointerUp = () => {
+                    clearTimeout(longPressTimer);
+                    if (isDragging || isResizing) {
+                        updateNote(note.id, { x: note.x, y: note.y, w: note.w, h: note.h, zIndex: note.zIndex });
+                    }
+                    isDragging = false;
+                    isResizing = false;
+                    noteEl.classList.remove('dragging');
+                    document.removeEventListener('pointermove', onPointerMove);
+                    document.removeEventListener('pointerup', onPointerUp);
+                };
+
+                noteEl.addEventListener('pointerdown', onPointerDown);
+                noteEl.querySelector('.note-resizer').addEventListener('pointerdown', onResizerDown);
+
+                noteEl.querySelector('.note-delete-btn').addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    showDeleteConfirmModal(note.id);
+                });
+
+                noteEl.addEventListener('contextmenu', e => {
+                    e.preventDefault();
+                    showColorPalette(e, note);
+                });
+
+                noteEl.querySelector('.note-title').addEventListener('change', (e) => {
+                    pushUndoState();
+                    updateNote(note.id, { title: e.target.value });
+                });
+                noteEl.querySelector('.note-body').addEventListener('change', (e) => {
+                    pushUndoState();
+                    updateNote(note.id, { body: e.target.value });
+                });
+            }
+            
+            function setupGlobalEventListeners() {
+                addNoteBtn.addEventListener('click', () => createNote());
+                
+                toggleCalendarBtn.addEventListener('click', () => {
+                    boardContainerEl.classList.remove('view-visible');
+                    calendarViewEl.classList.add('view-visible');
+                    toggleCalendarBtn.classList.add('hidden');
+                    toggleBoardBtn.classList.remove('hidden');
+                    renderCalendar();
+                });
+                
+                toggleBoardBtn.addEventListener('click', () => {
+                    calendarViewEl.classList.remove('view-visible');
+                    boardContainerEl.classList.add('view-visible');
+                    toggleBoardBtn.classList.add('hidden');
+                    toggleCalendarBtn.classList.remove('hidden');
+                });
+
+                settingsBtn.addEventListener('click', () => settingsModal.classList.add('visible'));
+
+                document.querySelectorAll('.modal-close-btn').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        btn.closest('.modal-overlay').classList.remove('visible');
+                    });
+                });
+                
+                lineShareBtn.addEventListener('click', handleLineShare);
+                
+                const themeSelect = document.getElementById('theme-select');
+                themeSelect.value = state.settings.theme;
+                themeSelect.addEventListener('change', (e) => {
+                    state.settings.theme = e.target.value;
+                    applyTheme();
+                    saveState();
+                });
+
+                const langSelect = document.getElementById('language-select');
+                langSelect.value = state.settings.locale;
+                langSelect.addEventListener('change', (e) => {
+                    state.settings.locale = e.target.value;
+                    applyLanguage();
+                    if (calendarViewEl.classList.contains('view-visible')) {
+                        renderCalendar();
+                    }
+                    saveState();
+                });
+
+                const contrastToggle = document.getElementById('contrast-toggle');
+                contrastToggle.checked = state.settings.contrast;
+                contrastToggle.addEventListener('change', (e) => {
+                    state.settings.contrast = e.target.checked;
+                    applyTheme();
+                    saveState();
+                });
+
+                window.addEventListener('keydown', (e) => {
+                    if (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'TEXTAREA') return;
+                    
+                    const isMac = navigator.platform.toUpperCase().indexOf('MAC') >= 0;
+                    const ctrlCmd = isMac ? e.metaKey : e.ctrlKey;
+
+                    if (e.key === 'n' || e.key === 'N') {
+                        e.preventDefault();
+                        if (!addNoteBtn.disabled) createNote();
+                    } else if (ctrlCmd && (e.key === 'z' || e.key === 'Z')) {
+                        e.preventDefault();
+                        e.shiftKey ? redo() : undo();
+                    }
+                });
+
+                contactForm.addEventListener('submit', (e) => {
+                    e.preventDefault();
+                    const name = document.getElementById('contact-name').value;
+                    const email = document.getElementById('contact-email').value;
+                    const message = document.getElementById('contact-message').value;
+                    const mailtoLink = `mailto:czongyun01@gmail.com?subject=${encodeURIComponent('お問い合わせ from Sticky Memo Calendar')}&body=${encodeURIComponent(`お名前: ${name}\nメールアドレス: ${email}\n\nメッセージ:\n${message}`)}`;
+                    window.location.href = mailtoLink;
+                    showToast('メールクライアントを開きます...');
+                });
+                
+                confirmOkBtn.addEventListener('click', deleteNote);
+                confirmCancelBtn.addEventListener('click', () => {
+                    noteIdToDelete = null;
+                    confirmModal.classList.remove('visible');
+                });
+            }
+
+            // --- Sharing Logic ---
+            const BackendAdapter = {
+                LocalFragment: {
+                    async create(data) {
+                        const json = JSON.stringify(data);
+                        // Robust UTF-8 to Base64 encoding
+                        const base64 = btoa(encodeURIComponent(json).replace(/%([0-9A-F]{2})/g,
+                            (match, p1) => String.fromCharCode('0x' + p1)
+                        ));
+                        return `${window.location.origin}${window.location.pathname}#share=${base64}`;
+                    },
+                    async read() {
+                        if (window.location.hash.startsWith('#share=')) {
+                            const base64 = window.location.hash.substring(7);
+                            try {
+                                // Robust Base64 to UTF-8 decoding
+                                const json = decodeURIComponent(atob(base64).split('').map((c) => {
+                                    return '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2);
+                                }).join(''));
+                                return JSON.parse(json);
+                            } catch (e) {
+                                console.error("Failed to parse share data:", e);
+                                showToast(i18n[state.settings.locale].shareLinkFailed, 5000);
+                                return null;
+                            }
+                        }
+                        return null;
+                    }
+                },
+                Firebase: {
+                    async create(data) {
+                        showToast("Firebase is not configured. Falling back to URL sharing.");
+                        return BackendAdapter.LocalFragment.create(data);
+                    },
+                    async read(code) {
+                        showToast("Firebase is not configured.");
+                        return null;
+                    }
+                }
+            };
+            
+            const currentBackend = (USE_FIREBASE && Object.keys(FIREBASE_CONFIG).length > 0) ? BackendAdapter.Firebase : BackendAdapter.LocalFragment;
+
+            async function generateShareLink(role) {
+                const snapshot = {
+                    notes: state.notes.map(note => {
+                        const { isOriginal, ...noteToShare } = note;
+                        if (noteToShare.tags.includes('#機密') || noteToShare.tags.includes('#個人情報')) {
+                            return { ...noteToShare, body: '[REDACTED]' };
+                        }
+                        return noteToShare;
+                    }),
+                    createdAt: new Date().toISOString(),
+                    role: role,
+                };
+                const url = await currentBackend.create(snapshot);
+
+                if (url.length > 8000) { // A more generous but still safe limit
+                    showToast(i18n[state.settings.locale].shareLinkTooLong, 5000);
+                    return null;
+                }
+                return url;
+            }
+
+            function shareToLINE(url, text) {
+                const lineUrl = `https://line.me/R/share?text=${encodeURIComponent(text + '\n' + url)}`;
+                window.open(lineUrl, '_blank');
+            }
+            
+            async function handleLineShare() {
+                showToast(i18n[state.settings.locale].generatingLink);
+                const url = await generateShareLink('viewer'); // Default to viewer for simplicity
+                if (url) {
+                    shareToLINE(url, i18n[state.settings.locale].shareMessage);
+                }
+            }
+
+            async function handleSharedView() {
+                const data = await currentBackend.read();
+                if (data && data.notes) {
+                    sharedViewInfo = {
+                        isShared: true,
+                        role: data.role || 'viewer',
+                        createdAt: data.createdAt
+                    };
+
+                    state.notes = data.notes.map(n => ({ ...n, isOriginal: true }));
+                    
+                    document.body.classList.add('shared-view-active');
+
+                    lineShareBtn.disabled = true;
+
+                    if (sharedViewInfo.role === 'viewer') {
+                        addNoteBtn.disabled = true;
+                    }
+
+                    const watermark = document.createElement('div');
+                    watermark.className = 'shared-view-watermark';
+                    const modeKey = sharedViewInfo.role === 'commenter' ? 'commenterMode' : 'viewerMode';
+                    watermark.textContent = `${i18n[state.settings.locale][modeKey]} - ${new Date(sharedViewInfo.createdAt).toLocaleString()}`;
+                    document.body.appendChild(watermark);
+                    
+                    // Show the app directly when it's a shared link
+                    showPage('app-container');
+                }
+            }
+
+            // --- Holiday & Calendar Logic ---
+            let currentDate = new Date();
+
+            function getJapaneseHolidays(year) {
+                const holidays = {}; // YYYY-MM-DD: "Holiday Name"
+
+                const getNthMonday = (year, month, n) => {
+                    const firstDayOfMonth = new Date(year, month, 1);
+                    const firstMonday = new Date(year, month, 1);
+                    let dayOfWeek = firstDayOfMonth.getDay();
+                    let dateOfFirstMonday = 1 + ( (1 - dayOfWeek + 7) % 7 );
+                    const nthMonday = new Date(year, month, dateOfFirstMonday + (n - 1) * 7);
+                    return nthMonday;
+                };
+
+                const formatDate = (date) => {
+                    const y = date.getFullYear();
+                    const m = String(date.getMonth() + 1).padStart(2, '0');
+                    const d = String(date.getDate()).padStart(2, '0');
+                    return `${y}-${m}-${d}`;
+                };
+                
+                const addHoliday = (date, name) => {
+                    holidays[formatDate(date)] = name;
+                };
+
+                addHoliday(new Date(year, 0, 1), "元日");
+                addHoliday(new Date(year, 1, 11), "建国記念の日");
+                addHoliday(new Date(year, 1, 23), "天皇誕生日");
+                addHoliday(new Date(year, 3, 29), "昭和の日");
+                addHoliday(new Date(year, 4, 3), "憲法記念日");
+                addHoliday(new Date(year, 4, 4), "みどりの日");
+                addHoliday(new Date(year, 4, 5), "こどもの日");
+                addHoliday(new Date(year, 7, 11), "山の日");
+                addHoliday(new Date(year, 10, 3), "文化の日");
+                addHoliday(new Date(year, 10, 23), "勤労感謝の日");
+
+                addHoliday(getNthMonday(year, 0, 2), "成人の日");
+                addHoliday(getNthMonday(year, 6, 3), "海の日");
+                addHoliday(getNthMonday(year, 8, 3), "敬老の日");
+                addHoliday(getNthMonday(year, 9, 2), "スポーツの日");
+
+                const vernalEquinoxDay = Math.floor(20.8431 + 0.242194 * (year - 1980) - Math.floor((year - 1980) / 4));
+                addHoliday(new Date(year, 2, vernalEquinoxDay), "春分の日");
+                const autumnalEquinoxDay = Math.floor(23.2488 + 0.242194 * (year - 1980) - Math.floor((year - 1980) / 4));
+                addHoliday(new Date(year, 8, autumnalEquinoxDay), "秋分の日");
+                
+                Object.keys(holidays).sort().forEach(dateStr => {
+                    const date = new Date(dateStr + 'T12:00:00');
+                    if (date.getDay() === 0) {
+                        let nextDay = new Date(date);
+                        nextDay.setDate(date.getDate() + 1);
+                        while (holidays[formatDate(nextDay)]) {
+                            nextDay.setDate(nextDay.getDate() + 1);
+                        }
+                        if (nextDay.getFullYear() === year) {
+                             addHoliday(nextDay, "振替休日");
+                        }
+                    }
+                });
+
+                return holidays;
+            }
+
+            function renderCalendar() {
+                const year = currentDate.getFullYear();
+                const month = currentDate.getMonth();
+                
+                const monthYearFormat = new Intl.DateTimeFormat(state.settings.locale, { year: 'numeric', month: 'long' });
+                document.getElementById('current-month-year').textContent = monthYearFormat.format(currentDate);
+                
+                const grid = document.getElementById('calendar-grid');
+                grid.innerHTML = '';
+
+                const holidays = state.settings.locale === 'ja' ? getJapaneseHolidays(year) : {};
+
+                const firstDayOfMonth = new Date(year, month, 1);
+                const firstDayOfWeek = firstDayOfMonth.getDay();
+                const daysInMonth = new Date(year, month + 1, 0).getDate();
+                
+                const daysHeader = document.getElementById('calendar-days-header');
+                if (!daysHeader.innerHTML || daysHeader.dataset.locale !== state.settings.locale) {
+                    const weekStartDate = new Date(2024, 0, 7);
+                    const dayNames = [...Array(7).keys()].map(i => {
+                        const day = new Date(weekStartDate);
+                        day.setDate(weekStartDate.getDate() + i);
+                        return new Intl.DateTimeFormat(state.settings.locale, { weekday: 'short' }).format(day);
+                    });
+                    daysHeader.innerHTML = dayNames.map(d => `<div class="calendar-day-header">${d}</div>`).join('');
+                    daysHeader.style.display = 'grid';
+                    daysHeader.style.gridTemplateColumns = 'repeat(7, 1fr)';
+                    daysHeader.dataset.locale = state.settings.locale;
+                }
+
+                for (let i = 0; i < firstDayOfWeek; i++) {
+                    const blankDay = document.createElement('div');
+                    blankDay.className = 'calendar-day other-month';
+                    grid.appendChild(blankDay);
+                }
+
+                for (let day = 1; day <= daysInMonth; day++) {
+                    const dayEl = document.createElement('div');
+                    dayEl.className = 'calendar-day';
+                    
+                    const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+                    const holidayName = holidays[dateStr];
+
+                    let holidayHTML = '';
+                    if (holidayName) {
+                        dayEl.classList.add('holiday');
+                        holidayHTML = `<div class="holiday-name">${escapeHtml(holidayName)}</div>`;
+                    }
+
+                    dayEl.innerHTML = `<span class="day-number">${day}</span>${holidayHTML}`;
+                    
+                    const today = new Date();
+                    if (day === today.getDate() && month === today.getMonth() && year === today.getFullYear()) {
+                        dayEl.classList.add('today');
+                    }
+                    grid.appendChild(dayEl);
+                }
+            }
+            
+            document.getElementById('prev-month-btn').addEventListener('click', () => {
+                currentDate.setMonth(currentDate.getMonth() - 1);
+                renderCalendar();
+            });
+            document.getElementById('next-month-btn').addEventListener('click', () => {
+                currentDate.setMonth(currentDate.getMonth() + 1);
+                renderCalendar();
+            });
+
+            // --- PWA Logic ---
+            function registerServiceWorker() {
+                // Service Worker registration from blob URL is not supported in this environment.
+                // This function is kept to avoid breaking the app, but it will not register a service worker.
+                console.log("Service Worker registration is disabled due to environment restrictions.");
+            }
+            
+            // --- Utility & Navigation ---
+            function showPage(pageId) {
+                allPages.forEach(p => p.classList.add('hidden'));
+                document.getElementById(pageId).classList.remove('hidden');
+                
+                const isApp = pageId === 'app-container';
+                mainFooter.classList.toggle('hidden', isApp);
+                if(isApp) {
+                    document.body.style.overflow = 'hidden';
+                } else {
+                    document.body.style.overflow = 'auto';
+                }
+            }
+
+            function handleNavigation() {
+                const hash = window.location.hash || '#/';
+                const [path, slug] = hash.substring(2).split('/');
+
+                if (path === 'blog' && slug) {
+                    showBlogPostModal(slug);
+                } else if (document.getElementById(path + '-page')) {
+                    showPage(path + '-page');
+                } else if (!sharedViewInfo.isShared) {
+                    showPage('landing-page');
+                }
+            }
+
+            function setupNavigation() {
+                document.body.addEventListener('click', (e) => {
+                    const link = e.target.closest('a.nav-link');
+                    if (!link) return;
+
+                    e.preventDefault();
+                    
+                    const modalId = link.dataset.modal;
+                    if (modalId) {
+                        document.getElementById(modalId).classList.add('visible');
+                        return;
+                    }
+
+                    const href = link.getAttribute('href');
+                    if (window.location.hash !== href) {
+                        history.pushState(null, '', href);
+                    }
+                    handleNavigation();
+                });
+
+                startAppBtn.addEventListener('click', () => {
+                    showPage('app-container');
+                });
+                
+                window.addEventListener('popstate', handleNavigation);
+            }
+            
+            function setupAnimations() {
+                const observer = new IntersectionObserver((entries) => {
+                    entries.forEach(entry => {
+                        if (entry.isIntersecting) {
+                            entry.target.classList.add('is-visible');
+                        }
+                    });
+                }, { threshold: 0.1 });
+
+                document.querySelectorAll('.feature-card').forEach(card => {
+                    observer.observe(card);
+                });
+            }
+
+            function showToast(message, duration = 3000) {
+                const toast = document.createElement('div');
+                toast.textContent = message;
+                toast.style.backgroundColor = 'var(--accent-primary)';
+                toast.style.color = 'white';
+                toast.style.padding = '10px 20px';
+                toast.style.borderRadius = '8px';
+                toast.style.boxShadow = '0 2px 10px rgba(0,0,0,0.2)';
+                document.getElementById('toast-container').appendChild(toast);
+                setTimeout(() => {
+                    toast.remove();
+                }, duration);
+            }
+
+            function escapeHtml(unsafe) {
+                if (typeof unsafe !== 'string') return unsafe;
+                return unsafe
+                    .replace(/&/g, "&amp;")
+                    .replace(/</g, "&lt;")
+                    .replace(/>/g, "&gt;")
+                    .replace(/"/g, "&quot;")
+                    .replace(/'/g, "&#039;");
+            }
+
+            function createInitialData() {
+                if (state.notes.length > 0) return;
+                createNote({
+                    title: i18n[state.settings.locale].tutorialTitle1,
+                    body: i18n[state.settings.locale].tutorialBody1,
+                    x: 100, y: 100, color: 'yellow'
+                });
+                createNote({
+                    title: i18n[state.settings.locale].tutorialTitle2,
+                    body: i18n[state.settings.locale].tutorialBody2,
+                    x: 350, y: 150, color: 'blue'
+                });
+                createNote({
+                    title: i18n[state.settings.locale].tutorialTitle3,
+                    body: i18n[state.settings.locale].tutorialBody3,
+                    x: 150, y: 350, color: 'green'
+                });
+            }
+
+            // --- Blog Content & Modal ---
+            const blogPosts = [];
+            const allBlogTitles = [
+                "仕事が捗る！効果的なタスク管理術5選", "ポモドーロテクニック入門：集中力を最大限に引き出す方法", "「2分ルール」で先延ばし癖を克服する簡単なステップ", "朝の時間を制する者が一日を制す！モーニングルーティンの作り方", "GTD（Getting Things Done）の基本：頭の中を空っぽにするストレスフリー整理術", "アイデアが溢れ出すノートの取り方：マインドマップ活用術", "勉強に役立つ付箋の色分け活用法", "会議の議事録を効率的に取るための3つのコツ", "読書メモのすすめ：本の内容を忘れないための記録術", "習慣化を成功させるための3つの秘訣", "リモートワークの生産性を劇的に上げる時間管理術", "目標達成のためのSMARTゴール設定法とは？", "コーネル式ノート術をデジタルで実践する方法", "ブレインストーミングを活性化させるアイデア発想法7選", "Zettelkasten（ツェッテルカステン）とは？知識を繋げるメモ術", "買い物リストを忘れない！賢いリスト管理アプリの使い方", "夢の旅行計画を立てよう！旅のしおりをデジタルで作成する方法", "毎日の感謝を記録する「感謝日記」の効果と始め方", "デジタルデトックスのすすめ：情報過多から心を守る方法", "新しいスキルを習得するための効率的な学習計画の立て方", "部屋も頭もスッキリ！断捨離とメモ術の意外な関係", "PWAとは？アプリのように使えるWebサイトのメリット", "なぜオフライン対応が重要なのか？いつでもどこでも使えるアプリの魅力", "データを安全に保つために：ローカルストレージの仕組み", "UI/UXデザインの基本：使いやすいアプリの秘密", "2025年最新版：おすすめの生産性向上アプリ10選", "シンプルなツールが最強である理由", "デジタルとアナログの融合：付箋アプリと手帳を賢く使い分ける方法", "カレンダーとタスク管理を連携させるメリット", "付箋の色が心理に与える影響とは？"
+            ];
+
+            allBlogTitles.forEach((title, index) => {
+                const slug = `post-${index + 1}`;
+                let content = `<h2>${title}</h2><p>この記事では、「${title.split('：')[0]}」について、具体的な方法や考え方を詳しく解説します。私たちの日常生活や仕事は、数多くのタスクや情報で溢れています。それらを効率的に処理し、目標を達成するためには、確立された手法を学び、自分に合った形にカスタマイズすることが不可欠です。この記事が、あなたの生産性向上と目標達成の一助となることを願っています。</p><h3>基本概念の理解</h3><p>まず、このテーマの核心となる基本的な考え方から見ていきましょう。多くの成功者が実践しているのは、複雑な問題を小さなステップに分解し、一つずつ着実にクリアしていくというアプローチです。これは、大きな目標に対する心理的な抵抗感を減らし、行動を起こしやすくする効果があります。例えば、新しいスキルを習得する場合、「プロになる」という漠然とした目標ではなく、「毎日15分練習する」「週末に1つの章を読む」といった具体的な行動目標に落とし込むことが重要です。この小さな成功体験の積み重ねが、モチベーションを維持し、最終的に大きな成果へと繋がるのです。</p><h3>具体的な実践方法</h3><p>次に、具体的な実践方法をいくつかご紹介します。これらの方法は、単独で使うことも、組み合わせて使うことも可能です。重要なのは、完璧を目指すのではなく、まずは試してみて自分に合うかどうかを判断することです。</p><ul><li><b>ツールの活用:</b> Sticky Memo Calendarのようなデジタルツールは、アイデアの記録やタスクの可視化に非常に役立ちます。特に、色分け機能やカレンダー連携機能を使えば、情報の整理が格段に楽になります。</li><li><b>環境整備:</b> 集中できる環境を作ることも重要です。物理的な空間の整理整頓はもちろん、スマートフォンの通知をオフにするなど、デジタル環境の整備も行いましょう。</li><li><b>定期的な振り返り:</b> 週に一度、自分の進捗を振り返る時間を設けることをお勧めします。計画通りに進んでいるか、何か改善できる点はないかを確認することで、軌道修正が可能になります。</li></ul><h3>よくある失敗とその対策</h3><p>新しい手法を試す際には、いくつかの一般的な落とし穴があります。これらを事前に知っておくことで、挫折のリスクを減らすことができます。一つ目は「完璧主義」です。最初から完璧な計画を立てようとすると、行動に移す前に行き詰まってしまいます。まずは「60点の完成度」を目指し、走りながら改善していく姿勢が大切です。二つ目は「モチベーションの低下」です。最初は意気込んでいても、時間が経つにつれてやる気が失せることは誰にでもあります。これを防ぐためには、目標を共有できる仲間を見つけたり、小さな達成ごとに自分にご褒美を与えたりすることが効果的です。</p><h2>まとめ</h2><p>この記事で紹介した考え方や手法は、あくまで出発点に過ぎません。最も大切なのは、自分自身の特性やライフスタイルを理解し、それに合わせて柔軟にアプローチを調整していくことです。様々な方法を試しながら、あなただけの「成功の方程式」を築き上げてください。Sticky Memo Calendarが、その過程であなたの強力なパートナーとなることを心から願っています。</p>`;
+                if(index === 0) {
+                     content = `<h2>はじめに</h2><p>日々の業務に追われ、「何から手をつければいいかわからない」と感じることはありませんか？現代社会では、仕事、プライベート、学習など、管理すべきタスクが溢れています。効果的なタスク管理は、単に作業をこなすだけでなく、生産性を向上させ、精神的な余裕を生み出し、ストレスを軽減するための不可欠なスキルです。しかし、世の中には多くのタスク管理術が存在し、どれが自分に合っているのかを見つけるのは簡単ではありません。この記事では、数ある手法の中から特に効果が高く、明日からすぐに実践できる5つのタスク管理術を厳選してご紹介します。それぞれの特徴を理解し、あなたに最適な方法を見つける手助けとなれば幸いです。</p><h2>1. アイゼンハワー・マトリクス：重要度と緊急度でタスクを整理する</h2><p>「アイゼンハワー・マトリクス」は、第34代アメリカ合衆国大統領ドワイト・D・アイゼンハワーが用いたとされる意思決定の手法です。このマトリクスの目的は、タスクを「重要度」と「緊急度」という2つの軸で評価し、取り組むべき優先順位を明確にすることです。具体的には、タスクを以下の4つの象限に分類します。</p><ul><li><b>第1象限（重要かつ緊急）:</b> すぐに対応すべきタスク。例：締め切りの迫った仕事、クレーム対応など。</li><li><b>第2象限（重要だが緊急ではない）:</b> 将来の目標達成や自己投資に繋がるタスク。例：新しいスキルの学習、長期的な計画の立案、人間関係の構築など。ここに時間を投資できるかが、長期的な成功の鍵となります。</li><li><b>第3象限（重要ではないが緊急）:</b> 他人に任せたり、効率化したりすべきタスク。例：一部の電話対応、突然の来客対応など。</li><li><b>第4象限（重要でも緊急でもない）:</b> やめるべき、または最小限にすべきタスク。例：無駄なネットサーフィン、だらだらとテレビを見ることなど。</li></ul><p>多くの人は第1象限と第3象限のタスクに追われがちですが、本当に価値があるのは第2象限の活動です。このマトリクスを使ってタスクを整理することで、自分が本当に時間をかけるべき活動に意識を向けることができます。</p><h2>2. ポモドーロ・テクニック：集中力を維持する時間管理術</h2><p>「ポモドーロ・テクニック」は、作家のフランチェスコ・シリロによって考案された時間管理術です。「25分間の集中作業 + 5分間の短い休憩」を1セット（1ポモドーロ）とし、これを繰り返します。4ポモドーロ（約2時間）ごとに15〜30分程度の長い休憩を取ります。この手法の最大の利点は、短いスプリントで作業に集中することで、集中力の持続と疲労の軽減を両立できる点にあります。タイマーを使うことで「締め切り効果」が生まれ、作業への没入感が高まります。また、5分間の休憩は脳をリフレッシュさせ、次の作業への切り替えをスムーズにします。シンプルな手法ですが、長時間のデスクワークや学習において絶大な効果を発揮します。</p><h2>3. 2分ルール：先延ばし癖を克服する魔法のルール</h2><p>「2分ルール」は、デビッド・アレンの著書『Getting Things Done』（GTD）で紹介されている非常にシンプルかつ強力なルールです。「2分以内で完了するタスクは、後回しにせず、その場で即座に実行する」というものです。例えば、「メールに一言返信する」「書類をファイリングする」「机の上を片付ける」といった小さなタスクがこれに該当します。これらの小さなタスクを後回しにすると、精神的な負担（「あれもこれもやらなければ」という思い）が積み重なり、大きなストレスの原因となります。2分ルールを実践することで、こうした精神的なノイズを取り除き、頭の中をクリアに保つことができます。また、小さなタスクを次々と完了させることで達成感が得られ、より大きなタスクに取り組むための弾みをつける効果もあります。</p><h2>4. カンバン方式：タスクの流れを可視化する</h2><p>「カンバン」は、もともとトヨタの生産方式で用いられていた管理手法で、タスクの流れを視覚的に捉えることを特徴とします。最もシンプルなカンバンボードは、「To Do（未着手）」「In Progress（作業中）」「Done（完了）」という3つのリストで構成されます。付箋やカードに個々のタスクを書き出し、その進捗状況に応じてリスト間を移動させます。この手法のメリットは、プロジェクト全体の進捗状況や、どこにボトルネック（作業の滞り）があるのかを一目で把握できる点にあります。また、「作業中」のタスク数に上限を設ける（WIP制限）ことで、マルチタスクを防ぎ、一つ一つの作業に集中する環境を作り出すことができます。個人だけでなく、チームでのタスク管理にも非常に有効な手法です。</p><h2>5. タイムブロッキング：時間をデザインする</h2><p>「タイムブロッキング」は、単にやるべきことのリストを作るのではなく、カレンダー上の特定の時間枠に特定のタスクを割り当てる手法です。例えば、「午前9時〜11時は報告書作成」「午後1時〜2時はメール返信」というように、1日のスケジュールをタスクで埋めていきます。これにより、「何をすべきか」だけでなく「いつ、どれくらいの時間をかけてやるか」までを計画することができます。漠然としたTo-Doリストよりも具体的で、計画倒れに陥りにくくなります。また、重要なタスクのための時間をあらかじめ確保することで、他の緊急だが重要でないタスクに時間を奪われるのを防ぎ、「ディープワーク」と呼ばれる深い集中を要する作業の時間を確実に守ることができます。</p><h2>まとめ</h2><p>今回ご紹介した5つのタスク管理術は、それぞれ異なるアプローチを取りますが、共通しているのは「意識的な選択」を促す点です。どのタスクに、いつ、どのように取り組むかを意識的に決めることで、私たちは受け身の姿勢から脱却し、主体的に時間とエネルギーを管理できるようになります。ぜひ、これらの手法を試し、本アプリのようなツールを活用しながら、あなたにとって最適なタスク管理のスタイルを見つけてください。</p>`;
+                }
+                blogPosts.push({ slug, title, content });
+            });
+
+            function renderBlogLists() {
+                const landingListEl = document.getElementById('blog-list-landing');
+                const fullListEl = document.getElementById('blog-list-full');
+                
+                landingListEl.innerHTML = blogPosts.slice(0, 10).map(post => `<li><a href="#/blog/${post.slug}" class="nav-link">${post.title}</a></li>`).join('');
+                fullListEl.innerHTML = blogPosts.map(post => `<li><a href="#/blog/${post.slug}" class="nav-link">${post.title}</a></li>`).join('');
+            }
+
+            function showBlogPostModal(slug) {
+                const post = blogPosts.find(p => p.slug === slug);
+                if (post) {
+                    document.getElementById('blog-modal-title').textContent = post.title;
+                    document.getElementById('blog-modal-content').innerHTML = post.content;
+                    blogModal.classList.add('visible');
+                }
+            }
+            
+            function showColorPalette(event, note) {
+                // Remove any existing palette
+                const existingPalette = document.querySelector('.color-palette');
+                if (existingPalette) {
+                    existingPalette.remove();
+                }
+
+                const palette = document.createElement('div');
+                palette.className = 'color-palette';
+                
+                const colors = ['yellow', 'pink', 'blue', 'green', 'purple', 'gray'];
+                colors.forEach(color => {
+                    const swatch = document.createElement('div');
+                    swatch.className = `color-swatch ${color}`;
+                    swatch.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        updateNote(note.id, { color });
+                        palette.remove();
+                    });
+                    palette.appendChild(swatch);
+                });
+
+                document.body.appendChild(palette);
+                
+                const x = event.clientX || event.touches[0].clientX;
+                const y = event.clientY || event.touches[0].clientY;
+                palette.style.left = `${x}px`;
+                palette.style.top = `${y}px`;
+
+                // Close palette when clicking outside
+                setTimeout(() => {
+                    document.addEventListener('click', () => palette.remove(), { once: true });
+                }, 0);
+            }
+
+            // --- Initialization ---
+            async function init() {
+                await initDB();
+                await handleSharedView(); // Check for shared URL first
+                if (!sharedViewInfo.isShared) {
+                    loadState();
+                }
+                applyTheme();
+                applyLanguage();
+                createInitialData();
+                renderBoard();
+                renderBlogLists();
+                setupGlobalEventListeners();
+                setupNavigation();
+                handleNavigation();
+                setupAnimations();
+                registerServiceWorker();
+            }
+
+            return {
+                init,
+            };
+        })();
+
+        App.init();
+    });
+    </script>
+</body>
+</html>
